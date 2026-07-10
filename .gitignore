@@ -1,0 +1,26 @@
+# Maven
+target/
+*.jar
+*.war
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# 로그
+*.log
+logs/
+
+# 시크릿/로컬설정 (환경변수로 주입할 것)
+application-local.yml
+application-prod.yml
+.env
+
+# OS
+.DS_Store
+Thumbs.db
