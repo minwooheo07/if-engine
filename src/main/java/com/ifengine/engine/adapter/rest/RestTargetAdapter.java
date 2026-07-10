@@ -2,18 +2,16 @@ package com.ifengine.engine.adapter.rest;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ifengine.engine.adapter.EnvResolver;
 import com.ifengine.engine.adapter.TargetAdapter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.env.Environment;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 설정 기반 REST 타겟 어댑터 (다우오피스 전자결재/Works/알림 공용).
@@ -45,11 +43,9 @@ import java.util.regex.Pattern;
 @Slf4j
 public class RestTargetAdapter implements TargetAdapter {
 
-    private static final Pattern ENV = Pattern.compile("\\$\\{([^}]+)}");
-
     private final RestBodyBuilder bodyBuilder;
     private final ObjectMapper om;
-    private final Environment env;
+    private final EnvResolver envResolver;
     private final RestClient rest = RestClient.create();
 
     @Override
@@ -109,29 +105,10 @@ public class RestTargetAdapter implements TargetAdapter {
         String in = auth.path("in").asText("BODY").toUpperCase();
         JsonNode fields = auth.get("fields");
         fields.fields().forEachRemaining(e -> {
-            String val = resolveEnv(e.getValue().asText());
+            String val = envResolver.resolve(e.getValue().asText());
             if ("HEADER".equals(in)) headers.put(e.getKey(), val);
             else bodyFields.put(e.getKey(), val);
         });
-    }
-
-    /** "${VAR}" → 환경변수/프로퍼티 값. 미설정 시 빈 문자열 + 경고. */
-    private String resolveEnv(String raw) {
-        if (raw == null) return null;
-        Matcher m = ENV.matcher(raw);
-        StringBuilder sb = new StringBuilder();
-        while (m.find()) {
-            String key = m.group(1);
-            String v = env.getProperty(key);
-            if (v == null) v = System.getenv(key);
-            if (v == null) {
-                log.warn("[REST] 미설정 인증변수: {} (환경변수/프로퍼티 확인)", key);
-                v = "";
-            }
-            m.appendReplacement(sb, Matcher.quoteReplacement(v));
-        }
-        m.appendTail(sb);
-        return sb.toString();
     }
 
     private Map<String, Object> asMap(JsonNode node) {

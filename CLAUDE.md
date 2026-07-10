@@ -40,9 +40,17 @@ SI 프로젝트용 **경량 EAI 엔진 + 관제 대시보드**.
   - `adapter/rest/` — REST 어댑터 (다우 전자결재 form / Works JSON, dryRun 지원) ✅
   - `adapter/file/`   — 미구현 (다음 후보)
   - `adapter/socket/` — 미구현 (모뎀/열량 전문, 다음 후보)
+- **인바운드(웹훅) 수신**: `inbound/InboundController.java` — `POST /api/inbound/{ifId}` ✅
+  타 시스템이 폴링 없이 직접 이벤트를 던지는 경우용. `SRC_TYPE='INBOUND'`인 인터페이스만 처리.
+  `SRC_CONFIG.apiKey`(`${ENV}` 치환)로 `X-API-Key` 헤더 인증, 없으면 인증 생략.
+  DB/REST 소스처럼 폴링하지 않으므로 `SourceAdapter`를 거치지 않고
+  `InterfaceExecutor.receiveInbound()`가 1건 즉시 변환→전송→로그 처리.
+- **환경변수 치환**: `engine/adapter/EnvResolver.java` — `${VAR}` → 환경변수/프로퍼티 값.
+  REST 어댑터 인증, 인바운드 API Key 등 시크릿 필요한 곳에서 공용으로 사용.
 - **변환**: `engine/transform/MappingTransformer.java` — CONST/DEFAULT/DATEFMT/CODEMAP 룰
-- **스케줄**: `engine/scheduler/` — Quartz. 기동 시 IF_MASTER 읽어 잡 자동 등록
+- **스케줄**: `engine/scheduler/` — Quartz. 기동 시 IF_MASTER 읽어 잡 자동 등록 (INBOUND는 CRON 없이 등록 생략)
 - **관제 API**: `monitor/MonitorController.java`
+- **등록/편집 API**: `admin/AdminInterfaceController.java` — `IF_MASTER`+`IF_MAPPING` upsert/삭제, 저장 시 스케줄 자동 재적재
 - **알림**: `notify/NotifyService.java` — 현재 로그만 (실연동 TODO)
 
 ## 데이터 모델 (메타 테이블)
@@ -99,16 +107,13 @@ mvn spring-boot:run
 
 다음 세션에서 이어서 할 일. 위에서부터 권장.
 
-### T1. JUnit 테스트 정식 편입 (마무리 성격, 먼저 권장)
-- `src/test/java`에 JUnit 5로 편입: MappingTransformer(변환룰), RestBodyBuilder(form 인코딩),
-  InterfaceExecutor의 중복스킵·재처리 로직.
-- 이미 검증된 로직이므로 케이스는 아래 "검증 완료된 테스트 시나리오" 참고.
+### T1. JUnit 테스트 정식 편입 ✅ 완료
+- `src/test/java`에 JUnit 5 편입 완료 (MappingTransformer, InterfaceExecutor 중복스킵/인바운드, RestBodyBuilder, RestTargetAdapter 마스킹, EnvResolver).
 
-### T2. 인터페이스 정의 관리 UI ("스튜디오" 완성)
-- 현재는 IF_MASTER/IF_MAPPING을 SQL로 직접 등록. 이걸 대시보드 화면에서 등록/편집하게.
-- 필요한 것: IF_MASTER CRUD API + IF_MAPPING CRUD API + 편집 화면(현 index.html 확장 또는 SPA 분리).
-- SRC_CONFIG/TGT_CONFIG JSON 편집기, 채널유형별 폼(DB면 query/markQuery, REST면 url/bodyType/auth).
-- 저장 후 `POST /api/admin/reload-jobs`로 스케줄 반영.
+### T2. 인터페이스 정의 관리 UI ("스튜디오" 완성) ✅ 완료
+- `admin/AdminInterfaceController.java` — IF_MASTER+IF_MAPPING upsert/조회/삭제, 저장 시 스케줄 자동 반영.
+- `static/index.html`에 등록/편집 스튜디오 섹션 추가 (폼 + JSON 설정 편집기 + 매핑 테이블).
+- 부가: 인바운드(웹훅) 수신용 `SRC_TYPE='INBOUND'` + `/api/inbound/{ifId}` 추가 (타 시스템이 폴링 없이 직접 이벤트를 던지는 케이스).
 
 ### T3. SOCKET 어댑터 (모뎀/열량 검침 전문)
 - `adapter/socket/SocketSourceAdapter.java` 신규. TCP 소켓 수신, 고정길이/구분자 전문 파싱.

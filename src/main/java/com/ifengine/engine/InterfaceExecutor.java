@@ -96,6 +96,44 @@ public class InterfaceExecutor {
         return new ExecResult(execId, rows.size(), ok, fail, skip);
     }
 
+    /**
+     * 인바운드(웹훅) 수신 1건 처리: 외부 시스템이 직접 던진 페이로드를 즉시 변환→전송한다.
+     * DB/REST 소스처럼 폴링하지 않으므로 SourceAdapter를 거치지 않는다 (markProcessed 없음).
+     */
+    public Map<String, Object> receiveInbound(String ifId, Map<String, Object> rawRow) {
+        IfMaster m = masterRepo.findById(ifId)
+                .orElseThrow(() -> new IllegalArgumentException("인터페이스 없음: " + ifId));
+        if (!"Y".equals(m.getUseYn())) {
+            throw new IllegalStateException("사용 중지된 인터페이스: " + ifId);
+        }
+        if (!"INBOUND".equals(m.getSrcType())) {
+            throw new IllegalStateException("INBOUND 타입이 아닙니다: " + ifId);
+        }
+
+        List<IfMapping> mappings = mappingRepo.findByIfIdOrderBySortOrder(ifId);
+        JsonNode tgtCfg = json(m.getTgtConfig());
+        TargetAdapter tgt = adapters.target(m.getTgtType());
+
+        Map<String, Object> row = caseInsensitive(rawRow);
+        String execId = UUID.randomUUID().toString();
+        String recKey = buildKey(m.getDupKeyCols(), row);
+
+        if (recKey != null && logRepo.existsByIfIdAndRecKeyAndStatus(ifId, recKey, "SUCCESS")) {
+            saveLog(ifId, execId, recKey, "SKIP", toJson(row), null, "중복키 - 기전송 성공건", "INBOUND", null);
+            return Map.of("result", "SKIP", "execId", execId);
+        }
+
+        try {
+            Map<String, Object> out = transformer.apply(mappings, row);
+            tgt.sendOne(tgtCfg, out);
+            saveLog(ifId, execId, recKey, "SUCCESS", toJson(row), toJson(out), null, "INBOUND", null);
+            return Map.of("result", "SUCCESS", "execId", execId);
+        } catch (Exception e) {
+            saveLog(ifId, execId, recKey, "FAIL", toJson(row), null, msg(e), "INBOUND", null);
+            return Map.of("result", "FAIL", "execId", execId, "error", msg(e));
+        }
+    }
+
     /** 실패 로그 1건을 보관된 원본 payload 기준으로 재처리 */
     public Map<String, Object> reprocess(Long logId) {
         IfLog orig = logRepo.findById(logId)

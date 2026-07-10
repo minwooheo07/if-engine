@@ -1,19 +1,19 @@
 package com.ifengine.engine.adapter.rest;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ifengine.engine.adapter.EnvResolver;
 import org.junit.jupiter.api.Test;
-import org.springframework.core.env.Environment;
+import org.springframework.mock.env.MockEnvironment;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.Mockito.mock;
 
 class RestTargetAdapterTest {
 
     private final RestTargetAdapter adapter = new RestTargetAdapter(
-            new RestBodyBuilder(), new ObjectMapper(), mock(Environment.class));
+            new RestBodyBuilder(), new ObjectMapper(), new EnvResolver(new MockEnvironment()));
 
     @Test
     void mask_form_시크릿필드는_가려지고_값은_제거된다() {

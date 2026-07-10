@@ -221,7 +221,7 @@
         <label>타겟 시스템<input id="f_tgtSystem" class="mono" placeholder="예: DOUZONE"></label>
         <label>소스 유형
           <select id="f_srcType" onchange="updateConfigHint()">
-            <option>DB</option><option>REST</option><option>FILE</option><option>SOCKET</option>
+            <option>DB</option><option>REST</option><option>INBOUND</option><option>FILE</option><option>SOCKET</option>
           </select>
         </label>
         <label>타겟 유형
@@ -316,11 +316,11 @@ async function loadInterfaces() {
         <span class="duct"></span>
         <span class="sys">${esc(m.tgtSystem)}·${esc(m.tgtType)}</span>
       </span></td>
-      <td class="mono">${esc(m.cronExpr || "수동")}</td>
+      <td class="mono">${esc(m.cronExpr || (m.srcType === "INBOUND" ? "이벤트수신" : "수동"))}</td>
       <td><span class="dot ${m.lastStatus || "none"}"></span>${m.lastStatus ? esc(m.lastStatus) + " · " + t(m.lastAt) : "이력 없음"}</td>
       <td style="text-align:right">
         <button onclick="studioLoad('${esc(m.ifId)}')">편집</button>
-        <button onclick="runNow('${esc(m.ifId)}')">실행</button>
+        ${m.srcType === "INBOUND" ? "" : `<button onclick="runNow('${esc(m.ifId)}')">실행</button>`}
       </td>
     </tr>`).join("");
 }
@@ -392,10 +392,11 @@ async function reloadJobs() {
 /* ── 스튜디오: 인터페이스 등록/편집 ─────────────────────────── */
 function configHintFor(type) {
   return ({
-    DB:     '{"datasource":"local","query":"SELECT ... WHERE IF_FLAG=\'N\'","markQuery":"UPDATE ... WHERE ..."}',
-    REST:   '{"url":"https://...","method":"POST","bodyType":"FORM","dryRun":true,"auth":{"in":"BODY","fields":{"clientId":"${ENV_VAR}"}},"constParams":{}}',
-    FILE:   '(FILE 어댑터 미구현)',
-    SOCKET: '(SOCKET 어댑터 미구현)',
+    DB:      '{"datasource":"local","query":"SELECT ... WHERE IF_FLAG=\'N\'","markQuery":"UPDATE ... WHERE ..."}',
+    REST:    '{"url":"https://...","method":"POST","bodyType":"FORM","dryRun":true,"auth":{"in":"BODY","fields":{"clientId":"${ENV_VAR}"}},"constParams":{}}',
+    INBOUND: '{"apiKey":"${VENDOR_WEBHOOK_KEY}"} · 저장 후 POST /api/inbound/' + (f_ifId.value || '{IF_ID}') + ' 로 호출받음 (헤더 X-API-Key)',
+    FILE:    '(FILE 어댑터 미구현)',
+    SOCKET:  '(SOCKET 어댑터 미구현)',
   })[type] || "";
 }
 function updateConfigHint() {

@@ -105,4 +105,83 @@ class InterfaceExecutorTest {
         verify(logRepo).save(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo("SKIP");
     }
+
+    private InterfaceExecutor newExecutorWith(IfMasterRepository masterRepo, IfMappingRepository mappingRepo,
+            IfLogRepository logRepo, AdapterFactory adapters) {
+        when(logRepo.save(any())).thenAnswer(inv -> inv.getArgument(0));
+        return new InterfaceExecutor(masterRepo, mappingRepo, logRepo,
+                adapters, new MappingTransformer(), mock(NotifyService.class), new ObjectMapper());
+    }
+
+    private IfMaster inboundMaster(String tgtType) {
+        IfMaster m = new IfMaster();
+        m.setIfId("IF_IN");
+        m.setUseYn("Y");
+        m.setSrcType("INBOUND");
+        m.setTgtType(tgtType);
+        m.setTgtConfig("{}");
+        m.setDupKeyCols("REQ_NO");
+        return m;
+    }
+
+    @Test
+    void receiveInbound_성공시_타겟으로_전송하고_SUCCESS_로그() {
+        IfMasterRepository masterRepo = mock(IfMasterRepository.class);
+        IfMappingRepository mappingRepo = mock(IfMappingRepository.class);
+        IfLogRepository logRepo = mock(IfLogRepository.class);
+        AdapterFactory adapters = mock(AdapterFactory.class);
+        TargetAdapter tgt = mock(TargetAdapter.class);
+
+        IfMaster m = inboundMaster("DB");
+        when(masterRepo.findById("IF_IN")).thenReturn(Optional.of(m));
+        when(mappingRepo.findByIfIdOrderBySortOrder("IF_IN")).thenReturn(List.of());
+        when(adapters.target("DB")).thenReturn(tgt);
+        when(logRepo.existsByIfIdAndRecKeyAndStatus(any(), any(), any())).thenReturn(false);
+
+        InterfaceExecutor exec = newExecutorWith(masterRepo, mappingRepo, logRepo, adapters);
+
+        Map<String, Object> result = exec.receiveInbound("IF_IN", row("REQ_NO", "R1"));
+
+        assertThat(result.get("result")).isEqualTo("SUCCESS");
+        verify(tgt).sendOne(any(), any());
+    }
+
+    @Test
+    void receiveInbound_동일키_성공이력있으면_SKIP() {
+        IfMasterRepository masterRepo = mock(IfMasterRepository.class);
+        IfMappingRepository mappingRepo = mock(IfMappingRepository.class);
+        IfLogRepository logRepo = mock(IfLogRepository.class);
+        AdapterFactory adapters = mock(AdapterFactory.class);
+        TargetAdapter tgt = mock(TargetAdapter.class);
+
+        IfMaster m = inboundMaster("DB");
+        when(masterRepo.findById("IF_IN")).thenReturn(Optional.of(m));
+        when(mappingRepo.findByIfIdOrderBySortOrder("IF_IN")).thenReturn(List.of());
+        when(adapters.target("DB")).thenReturn(tgt);
+        when(logRepo.existsByIfIdAndRecKeyAndStatus("IF_IN", "R1", "SUCCESS")).thenReturn(true);
+
+        InterfaceExecutor exec = newExecutorWith(masterRepo, mappingRepo, logRepo, adapters);
+
+        Map<String, Object> result = exec.receiveInbound("IF_IN", row("REQ_NO", "R1"));
+
+        assertThat(result.get("result")).isEqualTo("SKIP");
+        verify(tgt, never()).sendOne(any(), any());
+    }
+
+    @Test
+    void receiveInbound_INBOUND_타입아니면_예외() {
+        IfMasterRepository masterRepo = mock(IfMasterRepository.class);
+        IfMappingRepository mappingRepo = mock(IfMappingRepository.class);
+        IfLogRepository logRepo = mock(IfLogRepository.class);
+        AdapterFactory adapters = mock(AdapterFactory.class);
+
+        IfMaster m = inboundMaster("DB");
+        m.setSrcType("DB");
+        when(masterRepo.findById("IF_IN")).thenReturn(Optional.of(m));
+
+        InterfaceExecutor exec = newExecutorWith(masterRepo, mappingRepo, logRepo, adapters);
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
+                () -> exec.receiveInbound("IF_IN", row("REQ_NO", "R1")));
+    }
 }
